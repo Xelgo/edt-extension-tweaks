@@ -62,6 +62,10 @@ public class ContextLinksPreferencePage
             Messages.ContextLinksPreferencePage_ServerCallHighlightingEnabled, getFieldEditorParent()));
         addField(new BooleanFieldEditor(ContextLinksPreferences.KEY_VARIABLE_SNAPSHOTS_ENABLED,
             Messages.ContextLinksPreferencePage_VariableSnapshotsEnabled, getFieldEditorParent()));
+        IntegerFieldEditor ibcmdThreads = new IntegerFieldEditor(ContextLinksPreferences.KEY_IBCMD_THREADS,
+            Messages.ContextLinksPreferencePage_IbcmdThreads, getFieldEditorParent());
+        ibcmdThreads.setValidRange(1, 256);
+        addField(ibcmdThreads);
         IntegerFieldEditor maxDepth = new IntegerFieldEditor(ContextLinksPreferences.KEY_VARIABLE_SNAPSHOTS_MAX_DEPTH,
             Messages.ContextLinksPreferencePage_VariableSnapshotsMaxDepth, getFieldEditorParent());
         maxDepth.setValidRange(1, 20);

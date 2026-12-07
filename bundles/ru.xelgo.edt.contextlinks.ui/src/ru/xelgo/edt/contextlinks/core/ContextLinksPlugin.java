@@ -14,12 +14,15 @@ public final class ContextLinksPlugin
 {
     private ServiceRegistration<IWeavingServiceFactory> bslUiWeavingRegistration;
     private ServiceRegistration<IWeavingServiceFactory> queryWizardWeavingRegistration;
+    private ServiceRegistration<IWeavingServiceFactory> initialInfobaseWizardWeavingRegistration;
 
     @Override
     public void start(BundleContext context)
         throws Exception
     {
         super.start(context);
+        initialInfobaseWizardWeavingRegistration = context.registerService(IWeavingServiceFactory.class,
+            new InitialInfobaseInitializationWeavingServiceFactory(), null);
         bslUiWeavingRegistration =
             context.registerService(IWeavingServiceFactory.class, new ContextLinksBslUiWeavingServiceFactory(), null);
 
@@ -45,6 +48,11 @@ public final class ContextLinksPlugin
         ru.xelgo.edt.contextlinks.ui.ContextLinksGitChangedFilterManager.shutdown();
         ru.xelgo.edt.contextlinks.ui.AdoptedFormReloadListener.stop();
         ContextLinksInfobaseSynchronizationManagerRegistrar.unregister();
+        if (initialInfobaseWizardWeavingRegistration != null)
+        {
+            initialInfobaseWizardWeavingRegistration.unregister();
+            initialInfobaseWizardWeavingRegistration = null;
+        }
         if (queryWizardWeavingRegistration != null)
         {
             queryWizardWeavingRegistration.unregister();

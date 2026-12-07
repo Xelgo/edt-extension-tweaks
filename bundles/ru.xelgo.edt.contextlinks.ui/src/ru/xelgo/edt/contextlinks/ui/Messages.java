@@ -13,6 +13,10 @@ public final class Messages
     private static final String BUNDLE_NAME = "ru.xelgo.edt.contextlinks.ui.messages"; //$NON-NLS-1$
 
     public static String ConfigureContextLinksHandler_Message;
+    public static String ContextLinksPreferencePage_IbcmdThreads;
+    public static String InitialInfobaseInitialization_Label;
+    public static String InitialInfobaseInitialization_Tooltip;
+    public static String InitialInfobaseInitialization_Title;
     public static String ConfigureContextLinksHandler_NoProject;
     public static String ConfigureContextLinksHandler_NotExtensionProject;
     public static String ConfigureContextLinksHandler_Title;

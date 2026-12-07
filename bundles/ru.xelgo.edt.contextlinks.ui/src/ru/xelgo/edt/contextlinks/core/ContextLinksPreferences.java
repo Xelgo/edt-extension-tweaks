@@ -35,6 +35,9 @@ public final class ContextLinksPreferences
     public static final String KEY_VARIABLE_SNAPSHOTS_COLLECTION_LIMIT =
         "variableSnapshots.collectionLimit"; //$NON-NLS-1$
 
+    public static final String KEY_IBCMD_THREADS = "ibcmd.initialization.threads"; //$NON-NLS-1$
+    private static final int DEFAULT_IBCMD_THREADS = 8;
+
     private static final boolean DEFAULT_ENABLED = true;
     private static final int DEFAULT_VARIABLE_SNAPSHOTS_MAX_DEPTH = 5;
     private static final int DEFAULT_VARIABLE_SNAPSHOTS_COLLECTION_LIMIT = 300;
@@ -54,6 +57,7 @@ public final class ContextLinksPreferences
     public static void initializeDefaultPreferences()
     {
         IEclipsePreferences preferences = DefaultScope.INSTANCE.getNode(ContextLinks.PLUGIN_ID);
+        preferences.putInt(KEY_IBCMD_THREADS, DEFAULT_IBCMD_THREADS);
         preferences.putBoolean(KEY_BSL_CONTEXT_LINKS_ENABLED, DEFAULT_ENABLED);
         preferences.putBoolean(KEY_QUERY_WIZARD_ENABLED, DEFAULT_ENABLED);
         preferences.putBoolean(KEY_QUERY_WIZARD_NESTED_TEMP_TABLES_ENABLED, DEFAULT_ENABLED);
@@ -132,6 +136,11 @@ public final class ContextLinksPreferences
     public static boolean isVariableSnapshotsEnabled()
     {
         return getBoolean(KEY_VARIABLE_SNAPSHOTS_ENABLED);
+    }
+
+    public static int getIbcmdThreads()
+    {
+        return getInt(KEY_IBCMD_THREADS, DEFAULT_IBCMD_THREADS, 1, 256);
     }
 
     public static int getVariableSnapshotsMaxDepth()
