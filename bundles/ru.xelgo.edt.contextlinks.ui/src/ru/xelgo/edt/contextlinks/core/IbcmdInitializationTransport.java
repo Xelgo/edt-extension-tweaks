@@ -544,8 +544,12 @@ public final class IbcmdInitializationTransport
         values.put("agentAddress", profile.agentAddress);
         values.put("clusterUser", profile.clusterUser);
         values.put("clusterPassword", profile.clusterPassword());
-        values.put("infobaseUser", arguments.getUsername() == null ? "" : arguments.getUsername());
-        values.put("infobasePassword", arguments.getPassword() == null ? "" : arguments.getPassword());
+        // The one-shot ibcmd account must not change EDT's access settings or the agent's domain authentication.
+        boolean separateInfobaseUser = !profile.infobaseUser().isEmpty();
+        values.put("infobaseUser", separateInfobaseUser ? profile.infobaseUser()
+            : arguments.getUsername() == null ? "" : arguments.getUsername());
+        values.put("infobasePassword", separateInfobaseUser ? profile.infobasePassword()
+            : arguments.getPassword() == null ? "" : arguments.getPassword());
         values.put("integrated", profile.integrated);
         values.put("sqlUser", profile.user());
         values.put("sqlServer", profile.server);

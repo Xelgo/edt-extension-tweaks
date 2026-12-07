@@ -18,7 +18,7 @@ import ru.xelgo.edt.contextlinks.core.InfobaseInitializationModel;
 import ru.xelgo.edt.contextlinks.core.SqlInitializationProfile;
 import ru.xelgo.edt.contextlinks.core.SqlInitializationSecureStore;
 
-/** Local SQL settings; password fields never contain a fake saved-password placeholder. */
+/** One-shot ibcmd connection settings; passwords are saved only in encrypted storage. */
 public final class SqlInitializationSettingsControl
 {
     private final java.util.function.Supplier<SqlInitializationSecureStore> stores;
@@ -31,6 +31,8 @@ public final class SqlInitializationSettingsControl
     private final Text ras;
     private final Text clusterUser;
     private final Text clusterPassword;
+    private final Text infobaseUser;
+    private final Text infobasePassword;
     private final Button remember;
     private final Button unsafe;
     private final Button recovery;
@@ -84,6 +86,15 @@ public final class SqlInitializationSettingsControl
         ras = field(group, "Агент кластера 1С:", false);
         clusterUser = field(group, "Администратор кластера (если задан):", false);
         clusterPassword = field(group, "Пароль администратора кластера:", true);
+        infobaseUser = field(group, "Пользователь ИБ 1С (для ibcmd):", false);
+        infobasePassword = field(group, "Пароль ИБ 1С (для ibcmd):", true);
+        Label infobaseNote = new Label(group, SWT.WRAP);
+        infobaseNote.setText("Для ibcmd укажите пользователя ИБ с аутентификацией 1С. "
+            + "Если поля пустые, используются имя и пароль из настроек доступа EDT. "
+            + "Доменный вход в ИБ через ibcmd не поддерживается. Настройки входа EDT не меняются.");
+        GridData infobaseNoteData = span();
+        infobaseNoteData.widthHint = 600;
+        infobaseNote.setLayoutData(infobaseNoteData);
         remember = new Button(group, SWT.CHECK);
         remember.setText("Сохранить реквизиты на этом компьютере в защищённом хранилище EDT");
         remember.setSelection(true);
@@ -183,7 +194,7 @@ public final class SqlInitializationSettingsControl
 
     private void updateVisibility()
     {
-        group.setText(fileMode ? "Файловая информационная база" : "Подключение SQL для загрузки через ibcmd");
+        group.setText(fileMode ? "Файловая информационная база" : "Подключение к информационной базе через ibcmd");
         visible(fileNote, fileMode);
         for (Text field : new Text[] {server, database, user, password})
             fieldVisible(field, !fileMode);
@@ -192,7 +203,6 @@ public final class SqlInitializationSettingsControl
         visible(unsafe, !fileMode);
         for (Text field : new Text[] {ras, clusterUser, clusterPassword})
             fieldVisible(field, !fileMode && !unsafe.getSelection());
-        visible(remember, !fileMode);
         visible(recovery, !fileMode);
         visible(handoff, !fileMode);
         handoff.setText(unsafe.getSelection()
@@ -215,6 +225,7 @@ public final class SqlInitializationSettingsControl
             defaultDatabase = "";
             server.setText(""); database.setText(""); user.setText(""); password.setText("");
             clusterUser.setText(""); clusterPassword.setText(""); ras.setText("");
+            infobaseUser.setText(""); infobasePassword.setText("");
             updateVisibility();
             return;
         }
@@ -226,24 +237,27 @@ public final class SqlInitializationSettingsControl
         fileMode = InfobaseInitializationModel.isFile(infobase);
         filePath = InfobaseInitializationModel.filePath(infobase);
         unsafe.setSelection(true);
+        infobaseUser.setText("");
+        infobasePassword.setText("");
         if (fileMode)
         {
             server.setText(""); database.setText(""); user.setText(""); password.setText("");
             ras.setText(""); clusterUser.setText(""); clusterPassword.setText("");
             fileNote.setText("Каталог ИБ: " + filePath + "\nДля файловой базы реквизиты SQL и кластера не требуются.");
-            updateVisibility();
-            return;
         }
-        defaultDatabase = InfobaseInitializationModel.databaseName(infobase);
-        server.setText(InfobaseInitializationModel.host(infobase));
-        database.setText(defaultDatabase);
-        database.setMessage(defaultDatabase);
-        integrated.setSelection(true);
-        user.setText("");
-        password.setText("");
-        ras.setText(InfobaseInitializationModel.host(infobase) + ":1540");
-        clusterUser.setText("");
-        clusterPassword.setText("");
+        else
+        {
+            defaultDatabase = InfobaseInitializationModel.databaseName(infobase);
+            server.setText(InfobaseInitializationModel.host(infobase));
+            database.setText(defaultDatabase);
+            database.setMessage(defaultDatabase);
+            integrated.setSelection(true);
+            user.setText("");
+            password.setText("");
+            ras.setText(InfobaseInitializationModel.host(infobase) + ":1540");
+            clusterUser.setText("");
+            clusterPassword.setText("");
+        }
         storageAvailable = true;
         remember.setEnabled(true);
         remember.setSelection(true);
@@ -254,18 +268,26 @@ public final class SqlInitializationSettingsControl
             {
                 try (SqlInitializationProfile profile = SqlInitializationProfile.from(stored))
                 {
-                    server.setText(profile.server);
-                    database.setText(profile.database);
-                    integrated.setSelection(profile.integrated);
-                    user.setText(profile.user());
-                    char[] savedPassword = profile.password();
-                    password.setText(new String(savedPassword));
-                    java.util.Arrays.fill(savedPassword, '\0');
-                    unsafe.setSelection(profile.unsafe);
-                    ras.setText(profile.agentAddress.isBlank()
-                        ? InfobaseInitializationModel.host(infobase) + ":1540" : profile.agentAddress);
-                    clusterUser.setText(profile.clusterUser);
-                    clusterPassword.setText(profile.clusterPassword());
+                    if (profile.isFile() == fileMode)
+                    {
+                        infobaseUser.setText(profile.infobaseUser());
+                        infobasePassword.setText(profile.infobasePassword());
+                        if (!fileMode)
+                        {
+                            server.setText(profile.server);
+                            database.setText(profile.database);
+                            integrated.setSelection(profile.integrated);
+                            user.setText(profile.user());
+                            char[] savedPassword = profile.password();
+                            password.setText(new String(savedPassword));
+                            java.util.Arrays.fill(savedPassword, '\0');
+                            unsafe.setSelection(profile.unsafe);
+                            ras.setText(profile.agentAddress.isBlank()
+                                ? InfobaseInitializationModel.host(infobase) + ":1540" : profile.agentAddress);
+                            clusterUser.setText(profile.clusterUser);
+                            clusterPassword.setText(profile.clusterPassword());
+                        }
+                    }
                 }
             }
         }
@@ -274,10 +296,9 @@ public final class SqlInitializationSettingsControl
             storageAvailable = false;
             remember.setSelection(false);
             remember.setEnabled(false);
-            MessageDialog.openError(group.getShell(), "SQL-реквизиты",
-                "Не удалось открыть защищённое хранилище. Для запуска требуется восстановить доступ к нему: "
-                    + "там сохраняется журнал возврата регистрации ИБ. "
-                    + "Сохранение открытым текстом не выполняется.");
+            MessageDialog.openError(group.getShell(), "Реквизиты подключения ibcmd",
+                "Не удалось открыть защищённое хранилище. Сохранение реквизитов недоступно. "
+                    + "Для режима с отсоединением ИБ восстановите доступ к хранилищу журнала регистрации.");
         }
         updateAuthentication(false);
         updateVisibility();
@@ -298,17 +319,17 @@ public final class SqlInitializationSettingsControl
     public SqlInitializationProfile capture()
     {
         if (fileMode)
-            return SqlInitializationProfile.file(filePath);
+            return SqlInitializationProfile.file(filePath,
+                infobaseUser.getText().toCharArray(), infobasePassword.getText().toCharArray());
         return new SqlInitializationProfile(server.getText(),
             database.getText().isBlank() ? defaultDatabase : database.getText(), "MSSQLServer",
             integrated.getSelection(), user.getText().toCharArray(), password.getText().toCharArray(),
-            ras.getText(), clusterUser.getText(), clusterPassword.getText().toCharArray(), unsafe.getSelection());
+            ras.getText(), clusterUser.getText(), clusterPassword.getText().toCharArray(), unsafe.getSelection(),
+            infobaseUser.getText().toCharArray(), infobasePassword.getText().toCharArray());
     }
 
     public void save(SqlInitializationProfile profile) throws Exception
     {
-        if (profile.isFile())
-            return;
         if (remember.getSelection())
         {
             if (!storageAvailable)

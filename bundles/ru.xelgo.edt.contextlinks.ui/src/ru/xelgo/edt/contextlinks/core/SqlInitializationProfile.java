@@ -16,6 +16,8 @@ public final class SqlInitializationProfile implements AutoCloseable
     private final char[] user;
     private final char[] password;
     private final char[] clusterPassword;
+    private final char[] infobaseUser;
+    private final char[] infobasePassword;
 
     public SqlInitializationProfile(String server, String database, String dbms, boolean integrated,
         char[] user, char[] password, String agentAddress, String clusterUser, char[] clusterPassword)
@@ -25,6 +27,14 @@ public final class SqlInitializationProfile implements AutoCloseable
 
     public SqlInitializationProfile(String server, String database, String dbms, boolean integrated,
         char[] user, char[] password, String agentAddress, String clusterUser, char[] clusterPassword, boolean unsafe)
+    {
+        this(server, database, dbms, integrated, user, password, agentAddress, clusterUser, clusterPassword, unsafe,
+            new char[0], new char[0]);
+    }
+
+    public SqlInitializationProfile(String server, String database, String dbms, boolean integrated,
+        char[] user, char[] password, String agentAddress, String clusterUser, char[] clusterPassword, boolean unsafe,
+        char[] infobaseUser, char[] infobasePassword)
     {
         this.unsafe = unsafe;
         this.server = server.strip();
@@ -36,12 +46,14 @@ public final class SqlInitializationProfile implements AutoCloseable
         this.agentAddress = unsafe ? "" : agentAddress.strip();
         this.clusterUser = unsafe ? "" : clusterUser.strip();
         this.clusterPassword = unsafe ? new char[0] : clusterPassword.clone();
+        this.infobaseUser = infobaseUser.clone();
+        this.infobasePassword = infobasePassword.clone();
     }
 
     public SqlInitializationProfile copy()
     {
         return new SqlInitializationProfile(server, database, dbms, integrated, user, password,
-            agentAddress, clusterUser, clusterPassword, unsafe);
+            agentAddress, clusterUser, clusterPassword, unsafe, infobaseUser, infobasePassword);
     }
 
     public String user()
@@ -59,9 +71,25 @@ public final class SqlInitializationProfile implements AutoCloseable
         return new String(clusterPassword);
     }
 
+    public String infobaseUser()
+    {
+        return new String(infobaseUser);
+    }
+
+    public String infobasePassword()
+    {
+        return new String(infobasePassword);
+    }
+
     public static SqlInitializationProfile file(String path)
     {
-        return new SqlInitializationProfile("", path, "File", true, new char[0], new char[0], "", "", new char[0], false);
+        return file(path, new char[0], new char[0]);
+    }
+
+    public static SqlInitializationProfile file(String path, char[] infobaseUser, char[] infobasePassword)
+    {
+        return new SqlInitializationProfile("", path, "File", true, new char[0], new char[0], "", "", new char[0], false,
+            infobaseUser, infobasePassword);
     }
 
     public boolean isFile()
@@ -71,6 +99,12 @@ public final class SqlInitializationProfile implements AutoCloseable
 
     public String validate()
     {
+        if (infobaseUser.length == 0 && infobasePassword.length > 0)
+            return "Укажите пользователя ИБ 1С для заданного пароля.";
+        for (char[] value : new char[][] {infobaseUser, infobasePassword})
+            for (char character : value)
+                if (character == '\n' || character == '\r' || character == '\0')
+                    return "Реквизиты ИБ 1С не должны содержать перевод строки или нулевой символ.";
         if (isFile())
         {
             try
@@ -105,7 +139,7 @@ public final class SqlInitializationProfile implements AutoCloseable
     public Properties properties()
     {
         Properties values = new Properties();
-        values.setProperty("version", "2");
+        values.setProperty("version", "3");
         values.setProperty("unsafe", Boolean.toString(unsafe));
         values.setProperty("server", server);
         values.setProperty("database", database);
@@ -116,6 +150,8 @@ public final class SqlInitializationProfile implements AutoCloseable
         values.setProperty("agentAddress", agentAddress);
         values.setProperty("clusterUser", clusterUser);
         values.setProperty("clusterPassword", clusterPassword());
+        values.setProperty("infobaseUser", infobaseUser());
+        values.setProperty("infobasePassword", infobasePassword());
         return values;
     }
 
@@ -126,7 +162,8 @@ public final class SqlInitializationProfile implements AutoCloseable
             values.getProperty("user", "").toCharArray(), values.getProperty("password", "").toCharArray(),
             values.getProperty("agentAddress", ""), values.getProperty("clusterUser", ""),
             values.getProperty("clusterPassword", "").toCharArray(),
-            Boolean.parseBoolean(values.getProperty("unsafe", "true")));
+            Boolean.parseBoolean(values.getProperty("unsafe", "true")),
+            values.getProperty("infobaseUser", "").toCharArray(), values.getProperty("infobasePassword", "").toCharArray());
     }
 
     @Override
@@ -135,6 +172,8 @@ public final class SqlInitializationProfile implements AutoCloseable
         Arrays.fill(user, '\0');
         Arrays.fill(password, '\0');
         Arrays.fill(clusterPassword, '\0');
+        Arrays.fill(infobaseUser, '\0');
+        Arrays.fill(infobasePassword, '\0');
     }
 
     @Override
