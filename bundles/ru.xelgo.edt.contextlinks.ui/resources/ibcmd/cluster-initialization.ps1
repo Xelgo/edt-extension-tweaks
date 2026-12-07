@@ -248,8 +248,10 @@ try {
         throw 'SQL-цель не совпадает со свойствами выбранной ИБ в кластере.'
     }
     }
-    if (-not $fileMode) {
-    # Validate SQL authentication BEFORE removing the cluster registration. No 1C metadata is modified here.
+    if ($manageCluster) {
+    # Validate the SQL credentials needed to restore registration before detaching.
+    # Direct mode uses ibcmd's own connection check instead of a second SQL client.
+    Emit @{ event='progress'; stage='Проверка SQL-доступа перед отсоединением ИБ' }
     $sqlBuilder = [System.Data.SqlClient.SqlConnectionStringBuilder]::new()
     $sqlBuilder['Data Source'] = ([string]$request.sqlServer).Replace('/', '\')
     $sqlBuilder['Initial Catalog'] = [string]$request.sqlDatabase
@@ -268,6 +270,8 @@ try {
         $sqlCheck = $sqlConnection.CreateCommand()
         $sqlCheck.CommandText = "SELECT CASE WHEN IS_MEMBER('db_owner')=1 OR IS_SRVROLEMEMBER('sysadmin')=1 THEN 1 ELSE 0 END"
         if ([int]$sqlCheck.ExecuteScalar() -ne 1) { throw 'Для полной загрузки требуются права db_owner в выбранной SQL-базе.' }
+    } catch {
+        throw ('Проверка SQL-доступа перед отсоединением ИБ: ' + $_.Exception.Message)
     } finally { $sqlConnection.Dispose() }
     }
     if ($manageCluster) {
