@@ -236,7 +236,7 @@ try {
     $sqlBuilder['Initial Catalog'] = [string]$request.sqlDatabase
     $sqlBuilder['Integrated Security'] = [bool]$request.integrated
     $sqlBuilder['Encrypt'] = $true
-    $sqlBuilder['TrustServerCertificate'] = ([string]$request.sqlServer -in @('localhost','127.0.0.1','.', $env:COMPUTERNAME))
+    $sqlBuilder['TrustServerCertificate'] = $true
     $sqlBuilder['Connect Timeout'] = 15
     $sqlBuilder['Pooling'] = $false
     if (-not $request.integrated) {
