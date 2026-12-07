@@ -64,6 +64,10 @@ public final class IbcmdInitializationSession implements AutoCloseable
         process = new ProcessBuilder(powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
             "-ExecutionPolicy", "Bypass", "-File", workDirectory.resolve("cluster-initialization.ps1").toString())
                 .start();
+        if (org.osgi.framework.FrameworkUtil.getBundle(IbcmdInitializationSession.class) != null)
+            ContextLinks.logInfo("EDT ibcmd: helper PID " + process.pid() + ", mode="
+                + (Boolean.TRUE.equals(request.get("fileMode")) ? "file"
+                    : Boolean.TRUE.equals(request.get("unsafe")) ? "server-direct" : "server-managed"));
         input = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
         Thread stdout = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(),
@@ -169,15 +173,19 @@ public final class IbcmdInitializationSession implements AutoCloseable
             {
                 send(Map.of("action", "cancel"));
                 cancellationSent = true;
-                monitor.subTask("Отмена: ожидание завершения текущей команды и восстановления регистрации ИБ…");
+                monitor.subTask(restored ? "Отмена: ожидание завершения текущей операции ibcmd…"
+                    : "Отмена: ожидание завершения текущей операции и восстановления регистрации ИБ…");
             }
             if (event == null)
                 continue;
             String kind = event.get("event").getAsString();
             if ("progress".equals(kind))
             {
+                String stage = redact(event.get("stage").getAsString());
+                if (org.osgi.framework.FrameworkUtil.getBundle(IbcmdInitializationSession.class) != null)
+                    ContextLinks.logInfo("EDT ibcmd: " + stage);
                 if (!cancellationSent)
-                    monitor.subTask(event.get("stage").getAsString());
+                    monitor.subTask(stage);
                 continue;
             }
             if ("restored".equals(kind) || "recovered".equals(kind))
@@ -262,7 +270,9 @@ public final class IbcmdInitializationSession implements AutoCloseable
             try
             {
                 if (!process.waitFor(30, TimeUnit.SECONDS))
-                    throw new IOException("Восстановление регистрации продолжается. Не запускайте вторую инициализацию.");
+                    throw new IOException(restored
+                        ? "Завершение помощника ibcmd продолжается. Не запускайте вторую инициализацию."
+                        : "Восстановление регистрации продолжается. Не запускайте вторую инициализацию.");
             }
             catch (InterruptedException e)
             {

@@ -52,8 +52,10 @@ function ReleaseWorker {
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($script:worker)
         $script:worker = $null
     }
-    [GC]::Collect()
-    [GC]::WaitForPendingFinalizers()
+    if ($manageCluster) {
+        [GC]::Collect()
+        [GC]::WaitForPendingFinalizers()
+    }
 }
 function ReleaseInfo($info) {
     if ($null -ne $info -and [Runtime.InteropServices.Marshal]::IsComObject($info)) {
@@ -136,7 +138,7 @@ function CheckCancellation {
         $script:inputTask = [EdtIbcmdComConnector]::ReadLineAsync()
     }
 }
-function RunIbcmd([string[]]$commandArguments, [string]$stage) {
+function RunIbcmd([string[]]$commandArguments, [string]$stage, [int]$readTimeoutSeconds = 0) {
     if ($script:cancelled) { throw [OperationCanceledException]::new() }
     $importing = $commandArguments.Count -gt 0 -and $commandArguments[0] -eq 'import' -and $null -ne $threadCount
     if ($importing) { $stage += ' (--threads=' + $threadCount + ')' }
@@ -163,12 +165,29 @@ function RunIbcmd([string[]]$commandArguments, [string]$stage) {
     }
     $start.Arguments = ($allArguments | ForEach-Object { QuoteArgument $_ }) -join ' '
     $process = [Diagnostics.Process]::Start($start)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    if ($readTimeoutSeconds -gt 0) {
+        Emit @{ event='progress'; stage=($stage + ' [ibcmd PID ' + $process.Id + ', тайм-аут ' + $readTimeoutSeconds + ' с]') }
+    }
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
     if (-not $fileMode -and -not [bool]$request.integrated) { $process.StandardInput.WriteLine([string]$request.sqlPassword) }
     $process.StandardInput.Close()
-    # Do not kill an in-flight restructuring. Cancellation is honored between commands.
-    while (-not $process.WaitForExit(250)) { CheckCancellation }
+    # Only the initial read-only generation check can be interrupted. Imports and apply remain uninterrupted.
+    while (-not $process.WaitForExit(250) -or -not $stdout.IsCompleted -or -not $stderr.IsCompleted) {
+        CheckCancellation
+        if ($readTimeoutSeconds -gt 0 -and ($script:cancelled -or $timer.Elapsed.TotalSeconds -ge $readTimeoutSeconds)) {
+            $childPid = $process.Id
+            try {
+                try { $process.Kill() }
+                catch { if (-not $process.HasExited) { throw } }
+                if (-not $process.WaitForExit(5000)) { throw 'Не удалось дождаться остановки проверочного процесса ibcmd.' }
+            } finally { $process.Dispose() }
+            if ($script:cancelled) { throw [OperationCanceledException]::new() }
+            throw ('Проверка доступа к ИБ превысила ' + $readTimeoutSeconds + ' с. Ожидание проверочного ibcmd PID ' + $childPid + ' прекращено. Текущая команда импорта ещё не запускалась.')
+        }
+        if ($process.HasExited) { [Threading.Thread]::Sleep(50) }
+    }
     $output = $stdout.GetAwaiter().GetResult()
     $errorOutput = $stderr.GetAwaiter().GetResult()
     $exitCode = $process.ExitCode
@@ -321,7 +340,7 @@ try {
             if ($manageCluster -and -not $detached) { throw 'Запись ibcmd разрешена только после отсоединения ИБ.' }
             $extensionArguments = @()
             if ([string]$request.extensionName) { $extensionArguments += '--extension=' + [string]$request.extensionName }
-            $null = RunIbcmd @('generation-id') 'Проверка доступа к информационной базе'
+            $null = RunIbcmd @('generation-id') 'Проверка доступа к информационной базе' 120
             $exportBefore = ''
             if ($exporting) {
                 $exportBefore = RunIbcmd (@('generation-id') + $extensionArguments) 'Получение поколения ИБ перед выгрузкой'
