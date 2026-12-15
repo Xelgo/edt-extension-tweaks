@@ -109,7 +109,7 @@ public class ConfigureApplicationUpdateProjectsHandler
         return null;
     }
 
-    private static InfobaseReference getInfobase(IApplication application)
+    static InfobaseReference getInfobase(IApplication application)
     {
         if (application instanceof IInfobaseApplication infobaseApplication)
             return infobaseApplication.getInfobase();

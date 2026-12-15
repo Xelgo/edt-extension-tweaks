@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.IAdaptable;
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.emf.ecore.EObject;
 
 import com._1c.g5.v8.dt.core.platform.IResourceLookup;
@@ -65,6 +66,21 @@ final class ProjectSelection
             return modelResource;
 
         return resourceLookup.getProject(modelObject);
+    }
+
+    static boolean isMainConfigurationProject(Object selected)
+    {
+        // Do not promote a child resource or metadata object to its owning project.
+        if (!(selected instanceof IProject project) || !project.isAccessible())
+            return false;
+        try
+        {
+            return project.hasNature("com._1c.g5.v8.dt.core.V8ConfigurationNature");
+        }
+        catch (CoreException e)
+        {
+            return false;
+        }
     }
 
     static boolean isExtensionProject(Object selected)

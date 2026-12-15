@@ -21,8 +21,12 @@ $guava = Get-ChildItem -LiteralPath $pluginsDirectory -Filter 'com.google.guava_
     Select-Object -First 1
 $classpath = "$output;$classes;$($guava.FullName);$pluginsDirectory/*"
 $test = Join-Path $ProjectRoot 'tests/ru/xelgo/edt/contextlinks/core/InitialInfobaseInitializationWizardTest.java'
-& javac -encoding UTF-8 --release 17 -classpath $classpath -d $output $test
+$swapTest = Join-Path $ProjectRoot 'tests/ru/xelgo/edt/contextlinks/core/SourceTreeReplacementTest.java'
+$dialogTest = Join-Path $ProjectRoot 'tests/ru/xelgo/edt/contextlinks/ui/ReplaceProjectDialogTest.java'
+& javac -encoding UTF-8 --release 17 -classpath $classpath -d $output $test $swapTest $dialogTest
 if ($LASTEXITCODE -ne 0) { throw 'Initial infobase wizard test compilation failed.' }
 & java -Xverify:all "-Dedt.plugins=$pluginsDirectory" -classpath $classpath org.junit.runner.JUnitCore `
-    ru.xelgo.edt.contextlinks.core.InitialInfobaseInitializationWizardTest
+    ru.xelgo.edt.contextlinks.core.InitialInfobaseInitializationWizardTest `
+    ru.xelgo.edt.contextlinks.core.SourceTreeReplacementTest `
+    ru.xelgo.edt.contextlinks.ui.ReplaceProjectDialogTest
 if ($LASTEXITCODE -ne 0) { throw 'Initial infobase wizard regression tests failed.' }

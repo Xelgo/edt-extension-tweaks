@@ -17,11 +17,17 @@ public final class IbcmdImportSupport
     public static void schedule(Job job, EObject command, IProgressMonitor monitor) throws CoreException
     {
         var options = InitialInfobaseInitializationOptions.find(command);
-        if (options != null && options.isSelected(command))
+        boolean selected = options != null && options.isSelected(command);
+        if (selected && options.profile() == null)
+            throw new CoreException(new Status(IStatus.ERROR, "ru.xelgo.edt.contextlinks.ui", "Не заданы параметры импорта ibcmd."));
+        scheduleRead(job, selected ? options.copyForBackgroundRead() : null);
+    }
+
+    static void scheduleRead(Job job, InitialInfobaseInitializationOptions options)
+    {
+        if (options != null)
         {
-            if (options.profile() == null)
-                throw new CoreException(new Status(IStatus.ERROR, "ru.xelgo.edt.contextlinks.ui", "Не заданы параметры импорта ibcmd."));
-            job.setProperty(OPTIONS, options.copyForBackgroundRead());
+            job.setProperty(OPTIONS, options);
             job.addJobChangeListener(new org.eclipse.core.runtime.jobs.JobChangeAdapter() {
                 @Override public void done(org.eclipse.core.runtime.jobs.IJobChangeEvent event) { release(job); }
             });

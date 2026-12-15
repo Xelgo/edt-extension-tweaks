@@ -651,7 +651,7 @@ public final class IbcmdInitializationTransport
             : new Status(IStatus.ERROR, "ru.xelgo.edt.contextlinks.ui", "EDT не подтвердила полную загрузку ИБ.");
     }
 
-    private static void copy(Path source, Path destination) throws IOException
+    static void copy(Path source, Path destination) throws IOException
     {
         if (!Files.isDirectory(source))
         {

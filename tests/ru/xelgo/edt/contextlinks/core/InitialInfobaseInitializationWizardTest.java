@@ -240,7 +240,7 @@ public class InitialInfobaseInitializationWizardTest
             descriptions.add(applicationDescription(command, ib));
             InitialInfobaseInitializationOptions.markGuardInstalled(command);
             Button full = new Button(shell, SWT.CHECK);
-            InitialInfobaseInitializationWizardSupport.attach(shell, full, command, false);
+            InitialInfobaseInitializationWizardSupport.attach(shell, full, command, false, this::memoryStore);
             Button autonomous = (Button)shell.getChildren()[1];
             Button removeSupport = (Button)shell.getChildren()[2];
             var options = InitialInfobaseInitializationOptions.find(command);
@@ -466,24 +466,7 @@ public class InitialInfobaseInitializationWizardTest
             shell.setLayout(new GridLayout());
             var entries = new HashMap<String, String>();
             var encrypted = new HashMap<String, Boolean>();
-            var node = (org.eclipse.equinox.security.storage.ISecurePreferences)Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[] {org.eclipse.equinox.security.storage.ISecurePreferences.class},
-                (proxy, method, args) -> {
-                    switch (method.getName())
-                    {
-                        case "nodeExists": return true;
-                        case "node": return proxy;
-                        case "keys": return entries.keySet().toArray(String[]::new);
-                        case "isEncrypted": return encrypted.getOrDefault((String)args[0], false);
-                        case "get": return entries.get(args[0]);
-                        case "put": entries.put((String)args[0], (String)args[1]);
-                            encrypted.put((String)args[0], (Boolean)args[2]); return null;
-                        case "remove": entries.remove(args[0]); return null;
-                        case "flush": return null;
-                        default: throw new UnsupportedOperationException(method.getName());
-                    }
-                });
-            var store = new SqlInitializationSecureStore(node);
+            var store = memoryStore(entries, encrypted);
             var infobase = com._1c.g5.v8.dt.platform.services.model.ModelFactory.eINSTANCE.createInfobaseReference();
             infobase.setUuid(java.util.UUID.randomUUID());
             var connection = com._1c.g5.v8.dt.platform.services.model.ModelFactory.eINSTANCE.createServerConnectionString();
@@ -543,6 +526,33 @@ public class InitialInfobaseInitializationWizardTest
         finally { shell.dispose(); display.dispose(); }
     }
 
+    private SqlInitializationSecureStore memoryStore(Map<String, String> entries, Map<String, Boolean> encrypted)
+    {
+        var node = (org.eclipse.equinox.security.storage.ISecurePreferences)Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {org.eclipse.equinox.security.storage.ISecurePreferences.class},
+            (proxy, method, args) -> {
+                switch (method.getName())
+                {
+                    case "nodeExists": return true;
+                    case "node": return proxy;
+                    case "keys": return entries.keySet().toArray(String[]::new);
+                    case "isEncrypted": return encrypted.getOrDefault((String)args[0], false);
+                    case "get": return entries.get(args[0]);
+                    case "put": entries.put((String)args[0], (String)args[1]);
+                        encrypted.put((String)args[0], (Boolean)args[2]); return null;
+                    case "remove": entries.remove(args[0]); return null;
+                    case "flush": return null;
+                    default: throw new UnsupportedOperationException(method.getName());
+                }
+            });
+        return new SqlInitializationSecureStore(node);
+    }
+
+    private SqlInitializationSecureStore memoryStore()
+    {
+        return memoryStore(new HashMap<>(), new HashMap<>());
+    }
+
     @Test
     public void readWizardSelectionDoesNotDependOnFullLoadOrApplicationAssociation() throws Exception
     {
@@ -559,7 +569,7 @@ public class InitialInfobaseInitializationWizardTest
             file.setFile(directory.toString()); ib.setConnectionString(file); description.setInfobase(ib); command.setDescription(description);
             InitialInfobaseInitializationOptions.markImportGuardInstalled(command);
             Button associate = new Button(shell, SWT.CHECK);
-            InitialInfobaseInitializationWizardSupport.attach(shell, associate, command, false);
+            InitialInfobaseInitializationWizardSupport.attach(shell, associate, command, false, this::memoryStore);
             Button option = (Button)shell.getChildren()[1];
             assertTrue(option.getEnabled()); option.setSelection(true); option.notifyListeners(SWT.Selection, new Event());
             var options = InitialInfobaseInitializationOptions.find(command);
@@ -607,7 +617,7 @@ public class InitialInfobaseInitializationWizardTest
     }
 
     @Test
-    public void fileTargetDoesNotReadOrDisplaySqlAndClusterCredentials() throws Exception
+    public void fileTargetOnlyDisplaysAndRestoresInfobaseCredentials() throws Exception
     {
         Path directory = Files.createTempDirectory("edt-file-settings-test-");
         Files.write(directory.resolve("1Cv8.1CD"), new byte[0]);
@@ -623,20 +633,33 @@ public class InitialInfobaseInitializationWizardTest
             assertTrue(InfobaseInitializationModel.isFile(infobase));
             assertTrue(InfobaseInitializationModel.isSupported(infobase));
             var anchor = new Button(shell, SWT.CHECK);
-            var control = new ru.xelgo.edt.contextlinks.ui.SqlInitializationSettingsControl(shell, anchor, 1,
-                () -> { throw new AssertionError("A file target must not access SQL credential storage"); });
+            var store = memoryStore();
+            var control = new ru.xelgo.edt.contextlinks.ui.SqlInitializationSettingsControl(shell, anchor, 1, () -> store);
             control.select(infobase); control.show(true);
+            var group = (org.eclipse.swt.widgets.Group)shell.getChildren()[1];
+            int fields = 0;
+            for (var child : group.getChildren())
+            {
+                if (child instanceof org.eclipse.swt.widgets.Text text && !((GridData)child.getLayoutData()).exclude)
+                    text.setText(++fields == 1 ? "User1C" : "Password1C");
+                if (child instanceof Button button && !((GridData)child.getLayoutData()).exclude)
+                    assertTrue(button.getText().startsWith("Сохранить реквизиты"));
+            }
+            assertEquals(2, fields);
             try (var profile = control.capture())
             {
                 assertTrue(profile.isFile()); assertFalse(profile.unsafe);
                 assertEquals(directory.toString(), profile.database);
                 assertNull(profile.validate()); control.save(profile);
             }
-            var group = (org.eclipse.swt.widgets.Group)shell.getChildren()[1];
-            for (var child : group.getChildren())
+            control.select(null);
+            control.select(infobase);
+            try (var restored = control.capture())
             {
-                if (child instanceof org.eclipse.swt.widgets.Text || child instanceof Button)
-                    assertTrue("File target exposes a connection control", ((GridData)child.getLayoutData()).exclude);
+                assertEquals("User1C", restored.infobaseUser());
+                assertEquals("Password1C", restored.infobasePassword());
+                assertEquals("", restored.user());
+                assertEquals("", restored.clusterUser);
             }
         }
         finally

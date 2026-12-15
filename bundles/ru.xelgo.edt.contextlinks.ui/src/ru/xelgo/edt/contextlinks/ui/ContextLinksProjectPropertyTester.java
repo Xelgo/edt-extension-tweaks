@@ -14,6 +14,9 @@ public class ContextLinksProjectPropertyTester
     @Override
     public boolean test(Object receiver, String property, Object[] args, Object expectedValue)
     {
+        if ("isMainConfigurationProject".equals(property))
+            return ProjectSelection.isMainConfigurationProject(receiver);
+
         if (IS_EXTENSION_PROJECT.equals(property))
             return ProjectSelection.isExtensionProject(receiver);
 

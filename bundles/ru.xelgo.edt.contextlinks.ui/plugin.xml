@@ -51,6 +51,12 @@
       </command>
       <command
             categoryId="ru.xelgo.edt.contextlinks.ui.category"
+            defaultHandler="ru.xelgo.edt.contextlinks.ui.ReplaceProjectFromApplicationHandler"
+            id="ru.xelgo.edt.contextlinks.ui.commands.replaceProjectFromApplication"
+            name="%replaceProject.command.name">
+      </command>
+      <command
+            categoryId="ru.xelgo.edt.contextlinks.ui.category"
             id="ru.xelgo.edt.contextlinks.ui.commands.generateQueryResultComment"
             name="%queryResultComment.command.name">
       </command>
@@ -104,6 +110,21 @@
       </menuContribution>
       <menuContribution
             locationURI="popup:com._1c.g5.v8.dt.navigator.ui.navigator.popup?endof=group.open">
+         <command
+               commandId="ru.xelgo.edt.contextlinks.ui.commands.replaceProjectFromApplication"
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <with variable="selection">
+                  <and>
+                     <count value="1"/>
+                     <iterate ifEmpty="false">
+                        <test property="ru.xelgo.edt.contextlinks.ui.isMainConfigurationProject"
+                              forcePluginActivation="true"/>
+                     </iterate>
+                  </and>
+               </with>
+            </visibleWhen>
+         </command>
          <command
                commandId="ru.xelgo.edt.contextlinks.ui.commands.configureContextLinks"
                style="push"
@@ -314,7 +335,7 @@
             class="ru.xelgo.edt.contextlinks.ui.ContextLinksProjectPropertyTester"
             id="ru.xelgo.edt.contextlinks.ui.projectPropertyTester"
             namespace="ru.xelgo.edt.contextlinks.ui"
-            properties="isExtensionProject,isContextConfigurableProject"
+            properties="isExtensionProject,isContextConfigurableProject,isMainConfigurationProject"
             type="java.lang.Object">
       </propertyTester>
    </extension>

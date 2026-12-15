@@ -24,6 +24,12 @@ public final class InitialInfobaseInitializationWizardSupport
 
     public static void attach(Composite parent, Button fullLoad, EObject command, boolean newApplication)
     {
+        attach(parent, fullLoad, command, newApplication, SqlInitializationSecureStore::new);
+    }
+
+    static void attach(Composite parent, Button fullLoad, EObject command, boolean newApplication,
+        java.util.function.Supplier<SqlInitializationSecureStore> stores)
+    {
         InitialInfobaseInitializationOptions options = InitialInfobaseInitializationOptions.find(command);
         // A page alone must not expose the mode unless the finish guard was installed, too.
         if (options == null || fullLoad == null || fullLoad.isDisposed()
@@ -58,7 +64,7 @@ public final class InitialInfobaseInitializationWizardSupport
         }
         ru.xelgo.edt.contextlinks.ui.SqlInitializationSettingsControl settings =
             new ru.xelgo.edt.contextlinks.ui.SqlInitializationSettingsControl(parent,
-                removeSupport == null ? autonomous : removeSupport, data.horizontalSpan);
+                removeSupport == null ? autonomous : removeSupport, data.horizontalSpan, stores);
         options.setSettings(settings);
 
         java.util.function.Consumer<Boolean> refresh = full -> {

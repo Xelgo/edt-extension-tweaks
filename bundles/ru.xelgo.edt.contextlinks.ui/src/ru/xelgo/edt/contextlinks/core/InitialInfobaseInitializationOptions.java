@@ -62,8 +62,14 @@ public final class InitialInfobaseInitializationOptions
 
     InitialInfobaseInitializationOptions copyForBackgroundRead()
     {
+        return forRead(profile, identity);
+    }
+
+    static InitialInfobaseInitializationOptions forRead(SqlInitializationProfile profile, String identity)
+    {
         var copy = new InitialInfobaseInitializationOptions();
-        copy.selected = selected; copy.readMode = true;
+        copy.selected = true;
+        copy.readMode = true;
         copy.configure(profile.copy(), identity);
         return copy;
     }
