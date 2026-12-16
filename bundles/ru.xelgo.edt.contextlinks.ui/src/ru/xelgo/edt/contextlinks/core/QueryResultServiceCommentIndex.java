@@ -1,5 +1,6 @@
 package ru.xelgo.edt.contextlinks.core;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -34,26 +35,24 @@ final class QueryResultServiceCommentIndex
     static QueryResultServiceCommentIndex get(EObject object)
     {
         Resource resource = object != null ? object.eResource() : null;
-        if (!(resource instanceof XtextResource xtextResource) || xtextResource.getParseResult() == null
-            || xtextResource.getParseResult().getRootNode() == null)
+        if (!(resource instanceof XtextResource xtextResource))
             return EMPTY;
 
-        String text = xtextResource.getParseResult().getRootNode().getText();
-        if (text == null || text.isBlank() || !text.contains(REGION_MARKER))
+        var parsed = xtextResource.getParseResult();
+        var root = parsed != null ? parsed.getRootNode() : null;
+        String text = root != null ? root.getText() : null;
+        if (text == null)
             return EMPTY;
 
-        int hash = text.hashCode();
-        int length = text.length();
-        synchronized (CACHE)
-        {
-            CacheEntry cached = CACHE.get(resource);
-            if (cached != null && cached.hash == hash && cached.length == length)
-                return cached.index;
+        // Xtext can reuse the root on incremental edits, but its immutable text changes.
+        // Cache misses too: scanning the module for every expression dominates large builds.
+        CacheEntry cached = CACHE.get(resource);
+        if (cached != null && cached.text.refersTo(text))
+            return cached.index;
 
-            QueryResultServiceCommentIndex index = parse(text);
-            CACHE.put(resource, new CacheEntry(hash, length, index));
-            return index;
-        }
+        QueryResultServiceCommentIndex index = text.contains(REGION_MARKER) ? parse(text) : EMPTY;
+        CACHE.put(resource, new CacheEntry(new WeakReference<>(text), index));
+        return index;
     }
 
     ResultTable getTable(String key)
@@ -243,17 +242,7 @@ final class QueryResultServiceCommentIndex
         }
     }
 
-    private static final class CacheEntry
+    private record CacheEntry(WeakReference<String> text, QueryResultServiceCommentIndex index)
     {
-        private final int hash;
-        private final int length;
-        private final QueryResultServiceCommentIndex index;
-
-        CacheEntry(int hash, int length, QueryResultServiceCommentIndex index)
-        {
-            this.hash = hash;
-            this.length = length;
-            this.index = index;
-        }
     }
 }

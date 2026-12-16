@@ -13,7 +13,8 @@ New-Item -ItemType Directory -Force -Path $output | Out-Null
 $classpath = "$output;$classes;$plugins"
 $test = Join-Path $ProjectRoot "tests\ru\xelgo\edt\contextlinks\core\BslMemberContextTest.java"
 
-foreach ($name in @("ContextLinksMemberTypes", "ContextLinksDynamicFeatureAccessComputer", "ContextLinksCachedScopeProvider")) {
+foreach ($name in @("ContextLinksMemberTypes", "ContextLinksDynamicFeatureAccessComputer", "ContextLinksCachedScopeProvider",
+                    "ContextLinksTypesComputer", "QueryResultServiceCommentIndex")) {
     $relative = "ru\xelgo\edt\contextlinks\core\$name"
     $source = Get-Item -LiteralPath (Join-Path $bundle "src\$relative.java")
     $compiled = Get-Item -LiteralPath (Join-Path $classes "$relative.class")

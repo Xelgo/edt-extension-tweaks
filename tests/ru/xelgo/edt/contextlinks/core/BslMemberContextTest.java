@@ -7,14 +7,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.xtext.naming.IQualifiedNameConverter;
 import org.eclipse.xtext.naming.QualifiedName;
+import org.eclipse.xtext.nodemodel.impl.RootNode;
+import org.eclipse.xtext.parser.ParseResult;
 import org.eclipse.xtext.resource.EObjectDescription;
 import org.eclipse.xtext.resource.IEObjectDescription;
+import org.eclipse.xtext.resource.XtextResource;
 import org.eclipse.xtext.scoping.IScope;
 import org.eclipse.xtext.scoping.impl.SimpleScope;
 import org.eclipse.xtext.util.CancelIndicator;
@@ -160,6 +165,56 @@ public class BslMemberContextTest
         donors.add(new SimpleScope(List.of(EObjectDescription.create(
             QualifiedName.create("CatalogRef", "Contracts"), proxy))));
         assertEquals(List.of(base, linked), types.expand(List.of(base), consumer));
+    }
+
+    @Test
+    public void noCandidateDoesNotBuildBmUri()
+    {
+        Resource source = new ResourceImpl(URI.createURI("memory:/cf"))
+        {
+            @Override public String getURIFragment(EObject object)
+            {
+                throw new AssertionError("No matching donor, so no URI is needed");
+            }
+        };
+        Type base = type("cf", "CatalogObject.Contracts");
+        Type standard = type("platform", "ValueTable");
+        source.getContents().addAll(List.of(base, standard));
+        assertEquals(List.of(base), types.expand(List.of(base), consumer));
+        donors.add(scope(type("extension", "CatalogObject.Other")));
+        assertEquals(List.of(standard), types.expand(List.of(standard), consumer));
+        assertEquals(List.of(base, standard), types.expand(List.of(base, standard), consumer));
+    }
+
+    @Test
+    public void queryIndexTracksEditsEvenWhenTextLengthAndHashMatch()
+    {
+        class EditableRoot extends RootNode
+        {
+            void edit(String text) { basicSetCompleteContent(text); }
+        }
+        EditableRoot root = new EditableRoot();
+        EObject module = EcoreFactory.eINSTANCE.createEClass();
+        ParseResult parsed = new ParseResult(module, root, false);
+        XtextResource resource = new XtextResource()
+        {
+            @Override public ParseResult getParseResult() { return parsed; }
+        };
+        resource.getContents().add(module);
+        String plain = "// no schema";
+        root.edit(plain);
+        assertTrue(QueryResultServiceCommentIndex.get(module).isEmpty());
+        String schema = "#Region edt_tweaks_query_result_1\n// Table\n// * Aa - String\n#EndRegion";
+        root.edit(schema);
+        var index = QueryResultServiceCommentIndex.get(module);
+        assertEquals("Aa", index.getTable("Table").getColumns().get(0).getName());
+        assertSame(index, QueryResultServiceCommentIndex.get(module));
+        String edited = schema.replace("Aa", "BB");
+        assertEquals(schema.hashCode(), edited.hashCode());
+        root.edit(edited);
+        assertEquals("BB", QueryResultServiceCommentIndex.get(module).getTable("Table").getColumns().get(0).getName());
+        root.edit(plain);
+        assertTrue(QueryResultServiceCommentIndex.get(module).isEmpty());
     }
 
     @Test

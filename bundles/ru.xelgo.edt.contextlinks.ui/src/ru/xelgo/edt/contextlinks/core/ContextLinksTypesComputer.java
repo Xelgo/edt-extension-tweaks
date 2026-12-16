@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.xtext.EcoreUtil2;
 import org.eclipse.xtext.naming.IQualifiedNameConverter;
@@ -116,14 +115,8 @@ public class ContextLinksTypesComputer
 
     private List<TypeItem> enrichTypes(EObject object, Environments environments, List<TypeItem> types)
     {
-        Resource resource = object.eResource();
-        URI resourceUri = resource != null ? resource.getURI() : null;
-        if (ContextLinks.shouldSkipBslContextExtension("bsl-query-result-comment-types", //$NON-NLS-1$
-            ContextLinks.getProject(resourceUri)))
-            return types;
-
         QueryResultServiceCommentIndex index = QueryResultServiceCommentIndex.get(object);
-        if (index.isEmpty())
+        if (index.isEmpty() || ContextLinks.shouldSkipBslContextExtension("bsl-query-result-comment-types")) //$NON-NLS-1$
             return types;
 
         QueryResultServiceCommentIndex.ResultTable table = findTable(object, index);
@@ -143,7 +136,7 @@ public class ContextLinksTypesComputer
         }
 
         if (changed)
-            logEnriched(object, resourceUri, table);
+            logEnriched(object, object.eResource().getURI(), table);
         return changed ? result : types;
     }
 

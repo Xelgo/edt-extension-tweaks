@@ -39,9 +39,7 @@ public class ContextLinksMemberTypes
             return result;
 
         List<IScope> donors = null;
-        Set<String> added = new HashSet<>();
-        for (TypeItem type : types)
-            added.add(EcoreUtil.getURI(type).toString());
+        Set<String> added = null;
         for (TypeItem type : types)
         {
             String name = McoreUtil.getTypeName(type);
@@ -49,11 +47,16 @@ public class ContextLinksMemberTypes
             if (name == null || name.indexOf('.') < 0)
                 continue;
             if (donors == null)
+            {
                 donors = linkedScopes(consumer);
+                if (donors.isEmpty())
+                    return result;
+                added = new HashSet<>();
+            }
+            String nameRu = McoreUtil.getTypeNameRu(type);
             for (IScope scope : donors)
             {
                 addVariants(result, added, type, name, scope, consumer);
-                String nameRu = McoreUtil.getTypeNameRu(type);
                 if (nameRu != null && !nameRu.equals(name))
                     addVariants(result, added, type, nameRu, scope, consumer);
             }
@@ -71,6 +74,12 @@ public class ContextLinksMemberTypes
     {
         for (IEObjectDescription description : scope.getElements(names.toQualifiedName(name)))
         {
+            // Building a BM URI can enter a read transaction. Wait for the first actual candidate.
+            if (added.isEmpty())
+            {
+                for (TypeItem item : result)
+                    added.add(EcoreUtil.getURI(item).toString());
+            }
             if (added.contains(description.getEObjectURI().toString()))
                 continue;
             EObject object = EcoreUtil.resolve(description.getEObjectOrProxy(), consumer);
