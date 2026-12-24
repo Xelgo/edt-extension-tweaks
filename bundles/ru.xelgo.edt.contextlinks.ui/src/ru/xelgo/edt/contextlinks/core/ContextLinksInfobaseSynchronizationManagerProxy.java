@@ -299,13 +299,15 @@ final class ContextLinksInfobaseSynchronizationManagerProxy
         if (change == null)
             return;
 
+        boolean fullReload = change.isFullReloadRequired();
         ContextLinks.logDebug("EDT Extension Tweaks DEBUG [application.update.conflict.inspect]" //$NON-NLS-1$
             + " applicationProject=" + applicationProject.getName() //$NON-NLS-1$
             + " routedProject=" + routedProject.getName() //$NON-NLS-1$
             + " conflictProject=" + (conflictProject == null ? "<null>" : conflictProject.getName()) //$NON-NLS-1$ //$NON-NLS-2$
             + " empty=" + change.isEmpty() //$NON-NLS-1$
-            + " fullReload=" + change.isFullReloadRequired() //$NON-NLS-1$
-            + " objectChanges=" + describeObjectChanges(change)); //$NON-NLS-1$
+            + " fullReload=" + fullReload //$NON-NLS-1$
+            + " objectChanges=" //$NON-NLS-1$
+            + (fullReload ? "<full reload>" : describeObjectChanges(change))); //$NON-NLS-1$
     }
 
     private IInfobaseConfigurationChange firstInfobaseConfigurationChange(Object[] args)
