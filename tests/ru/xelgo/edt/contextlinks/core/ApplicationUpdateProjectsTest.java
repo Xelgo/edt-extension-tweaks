@@ -33,11 +33,17 @@ import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.ui.ISources;
 import org.junit.Test;
 
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.IInfobaseConfigurationChange;
 import com._1c.g5.v8.dt.platform.services.core.infobases.sync.IInfobaseSynchronizationManager;
 import com._1c.g5.v8.dt.platform.services.core.infobases.sync.IInfobaseUpdateCallback;
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseConflictResolution;
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseConflictResolutionResult;
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseSynchronizationException;
 import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseSyncResolution;
 import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseEqualityState;
 import com._1c.g5.v8.dt.platform.services.core.infobases.sync.InfobaseChangesResolutionResult;
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.ObjectChange;
+import com._1c.g5.v8.dt.platform.services.core.infobases.sync.ObjectChangeType;
 import com._1c.g5.v8.dt.platform.services.model.InfobaseReference;
 import com.e1c.g5.dt.applications.IApplication;
 import com.e1c.g5.dt.applications.infobases.IInfobaseApplication;
@@ -174,6 +180,58 @@ public class ApplicationUpdateProjectsTest
         delegate.dependents.put(first, List.of(nested));
         assertTrue(update(delegate, configuration, left, true, new NullProgressMonitor()).isOK());
         assertEquals(List.of(call(nested, left, true), call(second, left, true)), delegate.calls);
+    }
+
+    @Test
+    public void fullReloadChangesReachTheCallbackWithoutReadingObjectChanges() throws Throwable
+    {
+        verifyRoutedChanges(true);
+    }
+
+    @Test
+    public void incrementalChangesAreReadAndReachTheCallback() throws Throwable
+    {
+        verifyRoutedChanges(false);
+    }
+
+    private void verifyRoutedChanges(boolean fullReload) throws Throwable
+    {
+        exclude(left, configuration, second);
+        FakeDelegate delegate = delegate();
+        FakeSynchronization synchronization = delegate.synchronizations.get(first);
+        List<Set<ObjectChange>> objectChangesRead = new ArrayList<>();
+        Set<ObjectChange> changes = Set.of(new ObjectChange("Catalog.Sample", ObjectChangeType.MODIFIED));
+        IInfobaseConfigurationChange change = mock(IInfobaseConfigurationChange.class,
+            (proxy, method, args) -> switch (method.getName())
+            {
+                case "isEmpty" -> false;
+                case "isFullReloadRequired" -> fullReload;
+                case "getObjectChanges" -> {
+                    if (fullReload)
+                        throw new UnsupportedOperationException(method.getName());
+                    objectChangesRead.add(changes);
+                    yield changes;
+                }
+                default -> throw new UnsupportedOperationException(method.getName());
+            });
+        synchronization.change = change;
+
+        List<IInfobaseConfigurationChange> callbackChanges = new ArrayList<>();
+        InfobaseConflictResolution resolution =
+            new InfobaseConflictResolution(InfobaseConflictResolutionResult.IMPORTED);
+        IInfobaseUpdateCallback callback = mock(IInfobaseUpdateCallback.class, (proxy, method, args) -> {
+            assertEquals("resolveInfobaseChanges", method.getName());
+            assertSame(first, args[0]);
+            assertSame(left, args[1]);
+            callbackChanges.add((IInfobaseConfigurationChange)args[5]);
+            return resolution;
+        });
+
+        assertTrue(update(delegate, configuration, left, false, callback, new NullProgressMonitor()).isOK());
+        assertEquals(List.of(call(first, left, false)), delegate.calls);
+        assertEquals(List.of(change), callbackChanges);
+        assertSame(resolution, synchronization.callbackResult);
+        assertEquals(fullReload ? List.of() : List.of(changes), objectChangesRead);
     }
 
     @Test
@@ -342,12 +400,18 @@ public class ApplicationUpdateProjectsTest
     private IStatus update(FakeDelegate delegate, IProject project, InfobaseReference infobase, boolean reload,
         IProgressMonitor monitor) throws Throwable
     {
+        return update(delegate, project, infobase, reload, null, monitor);
+    }
+
+    private IStatus update(FakeDelegate delegate, IProject project, InfobaseReference infobase, boolean reload,
+        IInfobaseUpdateCallback callback, IProgressMonitor monitor) throws Throwable
+    {
         Method publicMethod = IInfobaseSynchronizationManager.class.getMethod(reload ? "reloadInfobase" : "updateInfobase",
             IProject.class, InfobaseReference.class, IInfobaseUpdateCallback.class, boolean.class, IProgressMonitor.class);
         return (IStatus)invoke(proxy(), "updateFilteredInfobases",
             new Class<?>[] { Object.class, Method.class, IProject.class, IProject.class, InfobaseReference.class,
                 Object[].class }, delegate, publicMethod, configuration, project, infobase,
-            new Object[] { project, infobase, null, Boolean.FALSE, monitor });
+            new Object[] { project, infobase, callback, Boolean.FALSE, monitor });
     }
 
     private static Object proxy() throws Exception
@@ -459,7 +523,7 @@ public class ApplicationUpdateProjectsTest
         private int fallbackCalls;
 
         public Object updateIncrementallyWithFallback(InfobaseReference infobase, Object callback,
-            FakeSynchronization synchronization, IProgressMonitor monitor)
+            FakeSynchronization synchronization, IProgressMonitor monitor) throws InfobaseSynchronizationException
         {
             fallbackCalls++;
             return synchronization.updateConnectedInfobase(false, infobase, callback, monitor);
@@ -477,6 +541,8 @@ public class ApplicationUpdateProjectsTest
         private final List<InfobaseReference> infobases;
         private final List<String> calls;
         private Object result = new InfobaseSyncResolution(true);
+        private IInfobaseConfigurationChange change;
+        private InfobaseConflictResolution callbackResult;
 
         private FakeSynchronization(IProject project, List<InfobaseReference> infobases, List<String> calls)
         {
@@ -491,9 +557,14 @@ public class ApplicationUpdateProjectsTest
         }
 
         public Object updateConnectedInfobase(boolean reload, InfobaseReference infobase, Object callback,
-            IProgressMonitor monitor)
+            IProgressMonitor monitor) throws InfobaseSynchronizationException
         {
             calls.add(call(project, infobase, reload));
+            if (change != null)
+            {
+                callbackResult = ((IInfobaseUpdateCallback)callback).resolveInfobaseChanges(project, infobase,
+                    Set.of(), Set.of(), Set.of(), change, null, null, null, monitor);
+            }
             return result;
         }
     }
